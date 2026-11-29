@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.6 beta – Video memory overflow
+
+- Performance recordings now also capture how much video memory the game uses on the card and how much it had to move to system memory (the same values as in Task Manager).
+- **New note "Video memory overflowing":** shown when the card is full and the game moves noticeably more graphics data to system memory than usual, with the peak values and when it started.
+- **Rhythmic stutter during an overflow** now names video memory as the first lead and suggests how to free it up.
+
 ## 0.3.5 beta – Find the background program
 
 - The **"Rhythmic stutter"** note now names known background programs that are running, listing those that read hardware sensors first, and explains how to test them one by one. Script mods are shown as one of the possible causes, not the main one.
