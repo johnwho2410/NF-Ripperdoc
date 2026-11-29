@@ -33,7 +33,13 @@ public sealed record SensorSample(
     double CommitUsedGb,
     double CommitLimitGb,
     double? GameWorkingSetGb,
-    bool GameRunning);
+    bool GameRunning)
+{
+    /// <summary>Grafikspeicher des Spiels auf der Karte (MB, laut Windows; null = nicht gemessen).</summary>
+    public double? GameGpuDedicatedMb { get; init; }
+    /// <summary>Grafikspeicher des Spiels im Arbeitsspeicher (MB) – wächst er bei voller Karte, wird ausgelagert.</summary>
+    public double? GameGpuSharedMb { get; init; }
+}
 
 public sealed class PerformanceRecording
 {
@@ -236,6 +242,7 @@ public sealed class PerformanceRecorder : IDisposable
         var cpu = new CpuSampler();
         cpu.Sample(); // Basiswert
         var procName = Path.GetFileNameWithoutExtension(_processName);
+        using var gpuMem = new GpuProcessMemory();
 
         while (!ct.IsCancellationRequested)
         {
@@ -244,15 +251,22 @@ public sealed class PerformanceRecorder : IDisposable
             var cores = cpu.Sample();
             var gpu = _gpu?.Read();
             var mem = MemoryInfo.Read();
+            var perProcess = gpuMem.Read();
 
             double? ws = null;
             bool running = false;
+            double? gameDed = null, gameShared = null;
             foreach (var p in Process.GetProcessesByName(procName))
             {
                 using (p)
                 {
                     running = true;
                     try { ws = p.WorkingSet64 / 1024d / 1024 / 1024; } catch { /* Zugriff verweigert */ }
+                    if (perProcess.TryGetValue(p.Id, out var g))
+                    {
+                        gameDed = (gameDed ?? 0) + g.DedicatedMb;
+                        gameShared = (gameShared ?? 0) + g.SharedMb;
+                    }
                 }
             }
 
@@ -262,7 +276,11 @@ public sealed class PerformanceRecorder : IDisposable
                 cores.Length > 0 ? cores.Max() : 0,
                 gpu?.UtilPct, gpu?.VramUsedMb, gpu?.VramTotalMb, gpu?.TempC, gpu?.ClockMhz,
                 gpu?.PowerW, gpu?.PowerLimitW, gpu?.ThrottleReasons ?? 0,
-                mem.UsedPhysGb, mem.TotalPhysGb, mem.CommitUsedGb, mem.CommitLimitGb, ws, running);
+                mem.UsedPhysGb, mem.TotalPhysGb, mem.CommitUsedGb, mem.CommitLimitGb, ws, running)
+            {
+                GameGpuDedicatedMb = gameDed,
+                GameGpuSharedMb = gameShared,
+            };
 
             LiveStats live;
             lock (_lock)

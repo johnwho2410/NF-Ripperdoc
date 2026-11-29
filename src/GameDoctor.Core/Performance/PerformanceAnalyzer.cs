@@ -306,7 +306,9 @@ public static class PerformanceAnalyzer
 
         // --- Stottern in festem Takt (z. B. etwa einmal pro Sekunde)
         var rhythm = FrameRhythm.FindPeriodicHitches(real, realMedian);
-        if (rhythm.Count > 0) f.Add(RhythmFinding(rhythm, rec.BackgroundPrograms));
+        var spill = VramSpill.Analyze(sensors, rhythm);
+        if (rhythm.Count > 0) f.Add(RhythmFinding(rhythm, rec.BackgroundPrograms, spill));
+        if (spill.Finding is not null) f.Add(spill.Finding);
 
         // --- Ruckler
         if (report.StuttersPerMinute >= 2)
@@ -375,8 +377,18 @@ public static class PerformanceAnalyzer
         return report;
     }
 
-    private static Finding RhythmFinding(List<PeriodicRun> runs, List<string>? recordedPrograms)
+    private static Finding RhythmFinding(List<PeriodicRun> runs, List<string>? recordedPrograms, VramSpill.Result spill)
     {
+        // Lief der Grafikspeicher während des Stotterns über, ist das die erste Spur – vor Hintergrundprogrammen
+        if (spill.ShareDuringRhythm is >= 0.6)
+            return new Finding(Severity.Warning,
+                L.F("Regelmäßiges Stottern: etwa alle {0:F1} Sekunden – der Grafikspeicher war dabei übervoll", runs.Sum(r => r.PeriodSec * r.Count) / runs.Sum(r => r.Count)),
+                L.F("Das Spiel blieb in festem Takt kurz stehen – {0} Mal. In {1:F0} % dieser Zeit war die Grafikkarte voll und das Spiel hatte Grafikdaten in den Arbeitsspeicher ausgelagert. Windows schiebt diese Daten dann laufend hin und her; das kann solche Hänger erzeugen und hört oft erst nach einem Neustart des Spiels auf. Ein Vorbote ist häufig ein starkes Ruckeln beim Öffnen von Menüs oder der Karte.", runs.Sum(r => r.Count), spill.ShareDuringRhythm * 100),
+                L.T("Grafikspeicher entlasten, dann erneut messen: Raytracing aus oder reduzieren, Upscaling eine Stufe niedriger (z. B. DLSS „Performance“), Texturen eine Stufe niedriger; Programme mit eigener Grafikausgabe schließen (animierte Hintergründe, Browser, zweiter Bildschirm). Hilft das, war der Speicher die Ursache."),
+                runs.OrderByDescending(r => r.Count).Take(3).OrderBy(r => r.StartSec)
+                    .Select(r => L.F("Von {0} bis {1}: {2} Hänger, alle {3:F1} s, je etwa {4:F0} ms", TimeSpan.FromSeconds(r.StartSec).ToString(@"m\:ss"), TimeSpan.FromSeconds(r.EndSec).ToString(@"m\:ss"), r.Count, r.PeriodSec, r.AvgMs)).ToList())
+            { Category = "Ruckler" };
+
         // Ältere Aufnahmen haben die Liste nicht – dann zählt, was gerade läuft (und das wird so benannt)
         var programs = recordedPrograms ?? BackgroundTools.Detect();
         var sensorTools = programs.Where(BackgroundTools.ReadsSensors).ToList();
