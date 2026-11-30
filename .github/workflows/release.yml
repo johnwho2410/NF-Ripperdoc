@@ -1,0 +1,115 @@
+# Release-Build auf GitHub: baut GameDoctor aus dem öffentlichen Quellcode, signiert ihn (sobald SignPath eingerichtet ist)
+# und hängt das ZIP an das GitHub-Release des angegebenen Tags.
+#
+# Start: GitHub → Actions → "Release build" → "Run workflow", Tag eingeben (z. B. v0.3.8-beta).
+# Ohne SignPath-Einrichtung entsteht ein unsigniertes ZIP (wie bisher lokal gebaut).
+# Einrichtung der Signatur: docs/CODE-SIGNING.md
+
+name: Release build
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release-Tag, z. B. v0.3.8-beta (wird angelegt, falls es noch nicht existiert)"
+        required: true
+      prerelease:
+        description: "Als Pre-release markieren"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write   # Release anlegen und ZIP anhängen
+  actions: read     # SignPath liest das hochgeladene Build-Artefakt
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      TAG: ${{ inputs.tag }}
+      SIGNING_ENABLED: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+    steps:
+      - name: Quellcode holen
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: .NET 10 einrichten
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Version aus dem Tag ableiten
+        id: version
+        shell: pwsh
+        run: |
+          if ($env:TAG -notmatch '^v(\d+\.\d+\.\d+)(-[A-Za-z0-9.]+)?$') { throw "Tag '$env:TAG' hat nicht die Form v1.2.3 oder v1.2.3-beta" }
+          $version = $Matches[1]
+          $project = Select-String -Path src/GameDoctor.App/GameDoctor.App.csproj -Pattern '<Version>([^<]+)</Version>'
+          if ($project.Matches[0].Groups[1].Value -ne $version) { throw "Version im Projekt ($($project.Matches[0].Groups[1].Value)) passt nicht zum Tag ($version)" }
+          $name = "GameDoctor-$($env:TAG.TrimStart('v'))-win-x64"
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "name=$name" >> $env:GITHUB_OUTPUT
+
+      - name: Bauen (Ordner-Build, keine Einzeldatei – vermeidet Fehlalarme)
+        shell: pwsh
+        run: |
+          dotnet publish src/GameDoctor.App -c Release -r win-x64 --self-contained true `
+            -p:PublishSingleFile=false -p:DebugType=None -p:DebugSymbols=false `
+            -p:ContinuousIntegrationBuild=true -o out/${{ steps.version.outputs.name }}
+          Copy-Item LICENSE, docs/LIESMICH-README.txt out/${{ steps.version.outputs.name }}/
+
+      # ---- Signatur über SignPath (nur wenn eingerichtet, siehe docs/CODE-SIGNING.md)
+      - name: Unsigniertes Build hochladen (für SignPath)
+        if: env.SIGNING_ENABLED == 'true'
+        id: unsigned
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.version.outputs.name }}-unsigned
+          path: out/${{ steps.version.outputs.name }}
+          if-no-files-found: error
+
+      - name: Signieren lassen (SignPath, Freigabe von Hand)
+        if: env.SIGNING_ENABLED == 'true'
+        uses: signpath/github-action-submit-signing-request@v2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 86400
+          output-artifact-directory: signed/${{ steps.version.outputs.name }}
+
+      - name: Signatur prüfen
+        if: env.SIGNING_ENABLED == 'true'
+        shell: pwsh
+        run: |
+          $sig = Get-AuthenticodeSignature signed/${{ steps.version.outputs.name }}/GameDoctor.exe
+          if ($sig.Status -ne 'Valid') { throw "GameDoctor.exe ist nicht gültig signiert: $($sig.Status)" }
+          "Signiert von: $($sig.SignerCertificate.Subject)"
+
+      # ---- ZIP und Release
+      - name: ZIP erstellen
+        shell: pwsh
+        run: |
+          $src = if ($env:SIGNING_ENABLED -eq 'true') { 'signed' } else { 'out' }
+          Compress-Archive -Path "$src/${{ steps.version.outputs.name }}/*" -DestinationPath "${{ steps.version.outputs.name }}.zip" -CompressionLevel Optimal
+          Get-FileHash "${{ steps.version.outputs.name }}.zip" -Algorithm SHA256 | ForEach-Object { "SHA-256: $($_.Hash)" }
+
+      - name: An das GitHub-Release hängen
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $zip = "${{ steps.version.outputs.name }}.zip"
+          gh release view $env:TAG *> $null
+          if ($LASTEXITCODE -ne 0) {
+            $flags = @('--target', '${{ github.sha }}', '--title', "NF-RIPPERDOC $($env:TAG.TrimStart('v') -replace '-', ' ')", '--notes', 'See CHANGELOG.md for the changes in this version.')
+            if ('${{ inputs.prerelease }}' -eq 'true') { $flags += '--prerelease' }
+            gh release create $env:TAG $zip @flags
+          } else {
+            gh release upload $env:TAG $zip --clobber
+          }

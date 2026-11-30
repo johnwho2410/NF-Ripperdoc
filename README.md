@@ -16,7 +16,11 @@
 
 ## Privacy
 
-No telemetry, no account. Analysis runs on your PC. The only network use is the PresentMon download (after confirmation, SHA-256-verified) and the optional AI analysis. Settings and recordings are stored in `%LOCALAPPDATA%\GameDoctor`. See [docs/DATENSCHUTZ-COMMUNITY.md](docs/DATENSCHUTZ-COMMUNITY.md) (German) for the concept of the planned, anonymous community database; nothing of it is sent yet.
+No telemetry, no account. Analysis runs on your PC. The only network use is the PresentMon download and the optional function names (both after confirmation, SHA-256-verified) and the optional AI analysis. Settings and recordings are stored in `%LOCALAPPDATA%\GameDoctor`. See [docs/DATENSCHUTZ-COMMUNITY.md](docs/DATENSCHUTZ-COMMUNITY.md) (German) for the concept of the planned, anonymous community database; nothing of it is sent yet.
+
+## Code signing
+
+Release builds are produced by GitHub Actions from this repository. Signing via SignPath Foundation is being set up; see the [code signing policy](CODE_SIGNING_POLICY.md).
 
 ## Build from source
 
