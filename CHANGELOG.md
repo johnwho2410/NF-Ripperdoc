@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.7 beta – Cyberpunk Diagnostics support
+
+- If the optional mod **Cyberpunk Diagnostics** is installed, GameDoctor reads its log (read-only):
+  - **Situation per crash** – for example in a vehicle, getting out of a vehicle, in a menu, at a terminal, during slow motion or shortly after loading a save – shown in the crash details, the report and the AI prompt.
+  - **Pattern** when crashes keep happening in the same situation, with matching advice.
+  - **Stuck game actions** (loot, terminal or car that never finishes) as a separate note.
+  - **Performance:** counts freezes when opening menus and names a menu that preceded a rhythmic stutter.
+- Without the mod nothing changes. If the mod's state lines are missing, the situation is only derived from single events or left open instead of guessed.
+
 ## 0.3.6 beta – Video memory overflow
 
 - Performance recordings now also capture how much video memory the game uses on the card and how much it had to move to system memory (the same values as in Task Manager).

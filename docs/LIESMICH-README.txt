@@ -1,4 +1,4 @@
-NF-RIPPERDOC (GameDoctor) 0.3.6 – Cyberpunk 2077 Mod-Diagnose
+NF-RIPPERDOC (GameDoctor) 0.3.7 – Cyberpunk 2077 Mod-Diagnose
 =============================================================
 
 DEUTSCH
