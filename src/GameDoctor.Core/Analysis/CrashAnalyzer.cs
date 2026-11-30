@@ -19,6 +19,8 @@ public sealed class CrashCase
     public List<SystemEvent> NearbyEvents { get; } = [];
     /// <summary>Funktionsnamen der Absturzstelle und des Aufrufpfads – nur wenn die Namen geladen sind und zur Spielversion passen.</summary>
     public Symbols.CrashSymbols? Symbols { get; set; }
+    /// <summary>Was V beim Absturz tat – nur mit der optionalen Mod „Cyberpunk Diagnostics“.</summary>
+    public GameSituation? Situation { get; set; }
 }
 
 public sealed class AnalysisResult
@@ -41,6 +43,8 @@ public sealed class AnalysisResult
     /// <summary>Ob die optionalen Funktionsnamen geladen sind und zur Spielversion passen.</summary>
     public Symbols.SymbolStatus SymbolStatus { get; set; }
     public Symbols.SymbolIndex? SymbolIndex { get; set; }
+    /// <summary>Protokoll der optionalen Mod „Cyberpunk Diagnostics“ (null = nicht installiert).</summary>
+    public DiagnosticsLog? Diagnostics { get; set; }
 }
 
 public sealed class CrashAnalyzerOptions
@@ -108,6 +112,7 @@ public static class CrashAnalyzer
         ApplyPatternRules(result);
         ApplySubsystemPattern(result);
         ApplyEnvironmentRules(result, install);
+        ApplyDiagnosticsRules(result, install, inventory, since);
         result.DataSources = DataSourceReport.Build(result);
         return result;
     }
@@ -580,6 +585,61 @@ public static class CrashAnalyzer
     // ------------------------------------------------------------------
     // Regeln zur Umgebung (Mods, System)
     // ------------------------------------------------------------------
+    // ------------------------------------------------------------------
+    // Optionale Mod „Cyberpunk Diagnostics“: Was tat V beim Absturz? Bleiben Spielereignisse hängen?
+    // ------------------------------------------------------------------
+    private static void ApplyDiagnosticsRules(AnalysisResult result, CyberpunkInstall? install, Community.ModInventory inventory, DateTime since)
+    {
+        if (install is null) return;
+        // Einen Tag zusätzlich lesen, damit der Start der Spielsitzung vor dem ersten Absturz noch dabei ist
+        var diag = DiagnosticsLog.Load(install.Root, inventory.ExtraRoots, since.AddDays(-1));
+        result.Diagnostics = diag;
+        if (diag is null) return;
+
+        foreach (var c in result.Crashes) c.Situation = diag.SituationAt(c.Report.Time);
+
+        // Muster: Häufen sich die Abstürze in einer bestimmten Situation?
+        var known = result.Crashes.Where(c => c.Situation is not null).ToList();
+        var top = known.GroupBy(c => c.Situation!.Key).OrderByDescending(g => g.Count()).FirstOrDefault();
+        if (top is not null && known.Count >= 3 && top.Count() >= 3 && top.Count() >= 0.5 * known.Count && top.Key != "free")
+        {
+            var label = top.First().Situation!.Label;
+            string? advice = top.Key switch
+            {
+                "vehicle" or "car-transition" => L.T("Fahrzeug-Mods (eigene Autos, Fahrzeug-Systeme, Fahrverhalten) zuerst prüfen – aktualisieren oder testweise deaktivieren."),
+                "menu-open" => L.T("Mods, die Menüs oder die Oberfläche verändern (Inventar, Karte, Händler), zuerst prüfen."),
+                "loading" or "menu" => L.T("Abstürze beim oder kurz nach dem Laden deuten oft auf fehlende oder veraltete Mod-Dateien und auf knappen Arbeitsspeicher. Mod-Logs und Speicher-Hinweise ansehen."),
+                "slow-motion" => L.T("Mods, die die Zeit verändern (Sandevistan, Kerenzikov, Zeitlupen-Effekte), zuerst prüfen."),
+                "workspot" => L.T("Mods für Terminals, Sitz- oder Arbeitsanimationen zuerst prüfen."),
+                "scene" => L.T("Mods, die Szenen, Dialoge oder Quests verändern, zuerst prüfen."),
+                _ => null,
+            };
+            result.PatternFindings.Add(new Finding(Severity.Hint,
+                L.F("{0} von {1} Abstürzen passierten {2}", top.Count(), known.Count, label),
+                L.F("Laut der Mod „Cyberpunk Diagnostics“ war V bei {0} von {1} Abstürzen in derselben Situation: {2}. Das grenzt ein, welche Mods in Frage kommen.", top.Count(), known.Count, label),
+                advice)
+            {
+                Category = "Muster",
+                PlainTitle = L.F("Abstürze passieren meist {0}", label),
+                Plain = L.F("Bei {0} von {1} Abstürzen warst du in derselben Situation: {2}.", top.Count(), known.Count, label),
+            });
+        }
+
+        // Spielereignisse, die nie ankamen (Loot, Terminal, Auto bleiben hängen)
+        var alerts = diag.Alerts().Where(a => a.Time >= since).ToList();
+        if (alerts.Count > 0)
+            result.EnvironmentFindings.Add(new Finding(alerts.Count >= 5 ? Severity.Warning : Severity.Hint,
+                L.F("{0}× blieben Spielereignisse hängen", alerts.Count),
+                L.T("Die Mod „Cyberpunk Diagnostics“ hat bemerkt, dass das Spiel etwas begonnen, aber nie zu Ende gebracht hat – etwa Loot, der nicht freigeschaltet wird, oder ein Terminal, das nicht loslässt. Das ist kein Absturz, kann aber Spielstände festhängen lassen."),
+                L.T("Spielstand neu laden. Die Mod bietet dafür auch „Unstick“ (Numpad −). Häuft es sich, Mods prüfen, die die Zeit verändern oder viele Ereignisse auslösen."),
+                alerts.TakeLast(5).Select(a => $"{a.Time:g}: {(a.Text.Length > 160 ? a.Text[..160] + " …" : a.Text)}").ToList())
+            {
+                Category = "Mods",
+                PlainTitle = L.F("Spielabläufe blieben {0}× hängen", alerts.Count),
+                Plain = L.T("Manchmal kam ein Spielablauf nicht zu Ende – Loot, ein Terminal oder ein Auto reagierte nicht. Neu laden hilft."),
+            });
+    }
+
     private static void ApplyEnvironmentRules(AnalysisResult result, CyberpunkInstall? install)
     {
         if (install is null)

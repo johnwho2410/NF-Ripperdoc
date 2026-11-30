@@ -59,6 +59,7 @@ public sealed class CrashViewModel
             new(L.T("Absturzstelle"), c.Signature, true),
             new(L.T("Fehler"), r.Expression ?? r.ErrorReason ?? "?", true),
             new(L.T("Laufzeit bis Absturz"), Uptime),
+            new(L.T("Situation"), c.Situation?.Label ?? L.T("unbekannt (nur mit der Mod „Cyberpunk Diagnostics“)")),
             new(L.T("Ladezustand"), r.LoadingStage ?? "?"),
             new("VRAM", r.VramUsedMb is int used && r.VramTotalMb is int total ? $"{used:N0} / {total:N0} MB ({100.0 * used / total:F0} %)" : "?"),
             new(L.T("Grafikkarte"), L.F("{0}  ·  Treiber {1}", r.GpuName ?? "?", r.GpuDriver ?? "?")),

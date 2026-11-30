@@ -329,7 +329,7 @@ public partial class MainWindow : Window
     private void ShowRecording(PerformanceRecording recording, string hint)
     {
         _shownRecording = recording;
-        var report = PerformanceAnalyzer.Analyze(recording, CyberpunkSettings.TryLoad());
+        var report = PerformanceAnalyzer.Analyze(recording, CyberpunkSettings.TryLoad(), DiagnosticsLog.ForRecording(recording.StartedAt));
         _vm.Perf.ShowReport(report);
         _vm.Perf.Hint = hint;
     }

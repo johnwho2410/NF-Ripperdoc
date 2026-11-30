@@ -25,7 +25,6 @@
   "in {0}": "in {0}",
   "Absturz {0} – Mods im Aufrufpfad gefunden": "Crash {0} – mods found in the call path",
   "{0} Auf dem Stack des abstürzenden Threads liegen Rücksprungadressen in diesen Mods/Hooks. Das ist ein starkes Indiz, dass sie beteiligt waren (aber kein Beweis):": "{0} The crashing thread's stack contains return addresses in these mods/hooks. This strongly suggests they were involved (but is not proof):",
-  "Die oben genannten Mods zuerst aktualisieren bzw. testweise deaktivieren.": "Update the mods listed above first, or disable them for a test.",
   "{0} ({1}, {2}× auf dem Stack)": "{0} ({1}, {2}× on the stack)",
   "Absturz {0}": "Crash {0}",
   "{0} Auf dem Stack wurden keine Mods gefunden. Ohne Debug-Symbole von CD Projekt lässt sich die genaue Funktion nicht benennen – die Signatur {1} kann aber mit anderen Abstürzen verglichen werden.": "{0} No mods were found on the stack. Without debug symbols from CD Projekt the exact function can't be named – but the signature {1} can be compared with other crashes.",

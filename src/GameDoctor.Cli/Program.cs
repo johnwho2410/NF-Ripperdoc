@@ -145,7 +145,7 @@ if (args.Length > 0 && args[0] == "prompt")
     GameDoctor.Core.Performance.PerformanceReport? perfReport = null;
     if (GameDoctor.Core.Performance.RecordingStore.Latest() is { } rf)
         perfReport = GameDoctor.Core.Performance.PerformanceAnalyzer.Analyze(
-            GameDoctor.Core.Performance.RecordingStore.Load(rf), GameDoctor.Core.Games.Cyberpunk.CyberpunkSettings.TryLoad());
+            GameDoctor.Core.Performance.RecordingStore.Load(rf), GameDoctor.Core.Games.Cyberpunk.CyberpunkSettings.TryLoad(), res.Diagnostics);
     var prompt = AiPromptBuilder.Build(res, new AiPromptOptions { Performance = perfReport });
     if (pOut is not null) { File.WriteAllText(pOut, prompt, Encoding.UTF8); Console.WriteLine($"Gespeichert: {pOut} ({prompt.Length:N0} Zeichen)"); }
     else Console.WriteLine(prompt);
@@ -241,7 +241,7 @@ static async Task RunPerf(string[] args)
         if (file is null) { Console.WriteLine("Keine gespeicherte Aufnahme gefunden."); return; }
         var loaded = GameDoctor.Core.Performance.RecordingStore.Load(file);
         Console.WriteLine($"Aufnahme {Path.GetFileName(file)}: {loaded.Frames.Count:N0} Frames, {loaded.Sensors.Count} Sensorwerte, {loaded.Duration:mm\\:ss} min");
-        PrintPerfReport(GameDoctor.Core.Performance.PerformanceAnalyzer.Analyze(loaded, GameDoctor.Core.Games.Cyberpunk.CyberpunkSettings.TryLoad()));
+        PrintPerfReport(GameDoctor.Core.Performance.PerformanceAnalyzer.Analyze(loaded, GameDoctor.Core.Games.Cyberpunk.CyberpunkSettings.TryLoad(), GameDoctor.Core.Games.Cyberpunk.DiagnosticsLog.ForRecording(loaded.StartedAt)));
         return;
     }
 
@@ -267,7 +267,7 @@ static async Task RunPerf(string[] args)
     Console.WriteLine();
     Console.WriteLine();
     if (recording.Frames.Count > 0) Console.WriteLine("Gespeichert: " + GameDoctor.Core.Performance.RecordingStore.Save(recording));
-    PrintPerfReport(GameDoctor.Core.Performance.PerformanceAnalyzer.Analyze(recording, GameDoctor.Core.Games.Cyberpunk.CyberpunkSettings.TryLoad()));
+    PrintPerfReport(GameDoctor.Core.Performance.PerformanceAnalyzer.Analyze(recording, GameDoctor.Core.Games.Cyberpunk.CyberpunkSettings.TryLoad(), GameDoctor.Core.Games.Cyberpunk.DiagnosticsLog.ForRecording(recording.StartedAt)));
 }
 
 static void PrintPerfReport(GameDoctor.Core.Performance.PerformanceReport report)

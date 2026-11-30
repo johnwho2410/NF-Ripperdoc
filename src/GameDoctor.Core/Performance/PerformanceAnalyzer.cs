@@ -131,7 +131,7 @@ public static class PerformanceAnalyzer
         return new(kept, excluded, loadPauses) { WarmupFrames = warmup };
     }
 
-    public static PerformanceReport Analyze(PerformanceRecording rec, CyberpunkSettings? settings)
+    public static PerformanceReport Analyze(PerformanceRecording rec, CyberpunkSettings? settings, DiagnosticsLog? diagnostics = null)
     {
         var allFrames = MainSwapChain(rec.Frames);
         var sensors = rec.Sensors;
@@ -307,7 +307,13 @@ public static class PerformanceAnalyzer
         // --- Stottern in festem Takt (z. B. etwa einmal pro Sekunde)
         var rhythm = FrameRhythm.FindPeriodicHitches(real, realMedian);
         var spill = VramSpill.Analyze(sensors, rhythm);
-        if (rhythm.Count > 0) f.Add(RhythmFinding(rhythm, rec.BackgroundPrograms, spill));
+        var menu = MenuContext(rec, real, rhythm, diagnostics);
+        if (rhythm.Count > 0)
+        {
+            var rf = RhythmFinding(rhythm, rec.BackgroundPrograms, spill);
+            f.Add(menu.Lines.Count > 0 ? rf with { Evidence = menu.Lines.Concat(rf.Evidence ?? []).ToList() } : rf);
+        }
+        else if (menu.Finding is not null) f.Add(menu.Finding);
         if (spill.Finding is not null) f.Add(spill.Finding);
 
         // --- Ruckler
@@ -375,6 +381,42 @@ public static class PerformanceAnalyzer
 
         AddSensorFindings(f, sensors, settings, gpuShare, rec.ProcessName);
         return report;
+    }
+
+    /// <summary>
+    /// Mit der Mod „Cyberpunk Diagnostics“: Ruckelte es beim Öffnen von Menüs, und ging dem Takt-Stottern ein Menü voraus?
+    /// Ein starkes Ruckeln beim Menüwechsel ist oft der Vorbote, wenn der Grafikspeicher knapp wird.
+    /// </summary>
+    private static (List<string> Lines, Finding? Finding) MenuContext(PerformanceRecording rec, List<RealFrame> frames, List<PeriodicRun> runs, DiagnosticsLog? diag)
+    {
+        var lines = new List<string>();
+        if (diag is null || frames.Count == 0) return (lines, null);
+        double endSec = frames[^1].TimeMs / 1000;
+        var openings = diag.MenuOpenings()
+            .Select(t => (t - rec.StartedAt).TotalSeconds)
+            .Where(s => s >= 0 && s <= endSec).ToList();
+        if (openings.Count == 0) return (lines, null);
+
+        // Protokoll-Zeiten sind sekundengenau: Hänger im Fenster von 1 s davor bis 3 s danach zählen
+        int withHitch = openings.Count(s => frames.Any(fr => fr.TimeMs / 1000 >= s - 1 && fr.TimeMs / 1000 <= s + 3 && fr.FrameTimeMs >= 300));
+        static string At(double sec) => TimeSpan.FromSeconds(Math.Max(0, sec)).ToString(@"m\:ss");
+        lines.Add(L.F("Laut Cyberpunk Diagnostics wurde {0}× ein Menü geöffnet, davon {1}× mit einem Hänger über 0,3 s", openings.Count, withHitch));
+        foreach (var r in runs.OrderBy(r => r.StartSec).Take(3))
+        {
+            var before = openings.Where(s => s <= r.StartSec + 1 && s >= r.StartSec - 180).ToList();
+            if (before.Count > 0)
+                lines.Add(L.F("Vor dem Stottern ab {0} wurde ein Menü geöffnet (bei {1})", At(r.StartSec), At(before[^1])));
+        }
+
+        Finding? finding = null;
+        if (withHitch >= 2 && withHitch >= 0.5 * openings.Count)
+            finding = new Finding(Severity.Hint,
+                L.F("Ruckeln beim Öffnen von Menüs ({0} von {1} Mal)", withHitch, openings.Count),
+                L.T("Beim Öffnen eines Menüs blieb das Spiel jeweils deutlich hängen. Das Spiel muss dabei schnell Grafikspeicher umbauen; wird er knapp, zeigt sich das hier zuerst – oft bevor es auch beim Spielen ruckelt."),
+                L.T("Auf den Grafikspeicher achten (siehe Speicher-Hinweise): Raytracing, Texturen oder Upscaling eine Stufe senken und Programme mit eigener Grafikausgabe schließen."),
+                lines.Take(1).ToList())
+            { Category = "Ruckler" };
+        return (lines, finding);
     }
 
     private static Finding RhythmFinding(List<PeriodicRun> runs, List<string>? recordedPrograms, VramSpill.Result spill)

@@ -98,6 +98,15 @@ public static class DataSourceReport
             Log(L.T("ArchiveXL-Log"), "ArchiveXL", L.T("ArchiveXL nicht installiert."));
         }
 
+        // Optionale Mod „Cyberpunk Diagnostics“
+        if (inst is not null)
+            list.Add(r.Diagnostics is { } diag
+                ? new DataSource("Cyberpunk Diagnostics", DataSourceStatus.Ok,
+                    L.F("{0} (Stand {1:g}) · Situation bei {2} von {3} Abstürzen bekannt", diag.File, File.GetLastWriteTime(diag.File),
+                        r.Crashes.Count(c => c.Situation is not null), r.Crashes.Count))
+                : new DataSource("Cyberpunk Diagnostics", DataSourceStatus.Info, L.T("Nicht installiert (optional)."),
+                    L.T("Mit dieser Mod weiß GameDoctor, was du beim Absturz gerade getan hast (Fahrzeug, Menü, Terminal …), und ob Spielabläufe hängen bleiben.")));
+
         // Funktionsnamen (optional, Community-Daten)
         if (inst is not null)
         {

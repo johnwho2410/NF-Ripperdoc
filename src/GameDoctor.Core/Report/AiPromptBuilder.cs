@@ -86,12 +86,12 @@ public static class AiPromptBuilder
         if (others.Count > 0)
         {
             sb.AppendLine(L.F("## Weitere Abstürze (insgesamt {0} im Zeitraum, hier die {1} neuesten)", r.Crashes.Count, others.Count));
-            sb.AppendLine(L.T("Zeit | Ort im Code | Fehler | Laufzeit | Position [x, y, z] | Nicht-Vanilla-Module auf dem Stack"));
+            sb.AppendLine(L.T("Zeit | Ort im Code | Fehler | Laufzeit | Position [x, y, z] | Nicht-Vanilla-Module auf dem Stack") + (r.Diagnostics is not null ? " | " + L.T("Situation") : ""));
             foreach (var c in others)
             {
                 var pos = c.Report.Position is { } p ? $"[{p.X:F0}, {p.Y:F0}, {p.Z:F0}]" : "–";
                 var mods = c.SuspectModules.Count > 0 ? string.Join(", ", c.SuspectModules.Select(s => s.Name + (s.Installed ? "" : L.T(" (nicht mehr installiert)")))) : "–";
-                sb.AppendLine(L.F("{0:g}", c.Report.Time) + $" | {c.Signature} | {ShortException(c)} | {Uptime(c)} | {pos} | {mods}");
+                sb.AppendLine(L.F("{0:g}", c.Report.Time) + $" | {c.Signature} | {ShortException(c)} | {Uptime(c)} | {pos} | {mods}" + (r.Diagnostics is not null ? $" | {c.Situation?.Label ?? "–"}" : ""));
             }
             sb.AppendLine();
         }
@@ -156,6 +156,7 @@ public static class AiPromptBuilder
         sb.AppendLine(L.F("- Abstürzendes Modul: {0} ({1}), Stelle {2}", c.FaultLabel, ModuleClassifier.KindLabel(c.FaultKind), c.Signature));
         sb.AppendLine(L.F("- Fehler: {0}", ShortException(c)) + (rep.Message is not null ? " – " + rep.Message : ""));
         sb.AppendLine(L.F("- Laufzeit bis zum Absturz: {0}, Ladezustand: {1}", Uptime(c), rep.LoadingStage ?? "?"));
+        if (c.Situation is { } sit) sb.AppendLine(L.F("- Situation laut der Mod „Cyberpunk Diagnostics“: {0}", sit.Label));
         sb.AppendLine(L.F("- VRAM: {0} / {1} MB, Out-of-Memory laut Engine: {2}, Raytracing: {3}",
             rep.VramUsedMb?.ToString() ?? "?", rep.VramTotalMb?.ToString() ?? "?", rep.OutOfMemory ? L.T("ja") : L.T("nein"), rep.RayTracing?.ToString() ?? "?"));
         if (rep.Position is { } p) sb.AppendLine(L.F("- Position im Spiel: [{0:F0}, {1:F0}, {2:F0}]", p.X, p.Y, p.Z));

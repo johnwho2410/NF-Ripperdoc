@@ -50,6 +50,7 @@ public static class MarkdownReport
             sb.AppendLine($"| {L.T("Fehler")} | {rep.Expression ?? rep.ErrorReason ?? "?"} |");
             sb.AppendLine($"| {L.T("Laufzeit bis Absturz")} | {(rep.UptimeSeconds is int u ? TimeSpan.FromSeconds(u).ToString(@"h\:mm\:ss") : "?")} |");
             sb.AppendLine($"| {L.T("Ladezustand")} | {rep.LoadingStage ?? "?"} |");
+            if (c.Situation is { } sit) sb.AppendLine($"| {L.T("Situation")} | {sit.Label} |");
             sb.AppendLine($"| VRAM | {rep.VramUsedMb?.ToString() ?? "?"} / {rep.VramTotalMb?.ToString() ?? "?"} MB |");
             sb.AppendLine($"| {L.T("GPU / Treiber")} | {rep.GpuName ?? "?"} / {rep.GpuDriver ?? "?"} |");
             sb.AppendLine($"| Patch | {rep.Patch ?? "?"} ({rep.InternalVersion ?? "?"}) |");
